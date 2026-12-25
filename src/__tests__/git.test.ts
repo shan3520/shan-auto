@@ -294,7 +294,7 @@ ${'x'.repeat(400)}`);
       const repo = { id: 'test', path: '/test', branch: 'main' } as any;
       // `reset` runs before `stash`; only the stash itself fails here.
       mockGit.raw.mockImplementation(async (args: string[]) =>
-        args[0] === 'stash' ? Promise.reject(new Error('no stash here')) : 'tracked.txt\n',
+        args[0] === 'stash' ? Promise.reject(new Error('no stash here')) : 'tracked.txt\0',
       );
       // The target file exists (so it is copied aside), but .git/index.lock
       // does not — a held lock abandons the rollback before any of this.
@@ -477,7 +477,7 @@ ${'x'.repeat(400)}`);
 
     beforeEach(() => {
       mockGit = {
-        raw: vi.fn().mockResolvedValue('file1.ts\nfile2.ts\n'),
+        raw: vi.fn().mockResolvedValue('file1.ts\0file2.ts\0'),
       };
       vi.mocked(simpleGit).mockReturnValue(mockGit);
     });
@@ -486,12 +486,12 @@ ${'x'.repeat(400)}`);
       const repo = { id: 'test', path: '/test', branch: 'main' } as any;
       const files = await listFiles(repo);
       
-      expect(mockGit.raw).toHaveBeenCalledWith(['ls-files']);
+      expect(mockGit.raw).toHaveBeenCalledWith(['ls-files', '-z']);
       expect(files).toEqual(['file1.ts', 'file2.ts']);
     });
 
     it('filters out empty lines', async () => {
-      mockGit.raw.mockResolvedValue('file1.ts\n\nfile2.ts\n');
+      mockGit.raw.mockResolvedValue('file1.ts\0\0file2.ts\0');
       const repo = { id: 'test', path: '/test', branch: 'main' } as any;
       const files = await listFiles(repo);
       

@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
-import { p } from '../config.js';
+import { dataRoot } from '../config.js';
 import { log } from '../logger.js';
 import { today } from '../util.js';
 import type { Repo, RetentionConfig } from '../schemas.js';
@@ -80,7 +80,7 @@ export interface PruneResult {
  * this function's answer is "may prune delete it", and the answer for the rest
  * of the disk is no.
  */
-export function isProtected(path: string, dataDir = p('data')): boolean {
+export function isProtected(path: string, dataDir = dataRoot()): boolean {
   try {
     const root = resolve(dataDir);
     const full = resolve(path);
@@ -150,7 +150,9 @@ export function prune(
   // The three file windows only: the stash window is pruneRollbackStashes'.
   retention: Pick<RetentionConfig, 'journal_days' | 'artifact_days' | 'run_log_days'>,
   opts: { dryRun?: boolean; now?: Date } = {},
-  dataDir = p('data'),
+  // dataRoot(), not p('data'): the journal, run log and artifacts are written
+  // there, so a redirected instance must sweep its own record, not the real one.
+  dataDir = dataRoot(),
 ): PruneResult {
   const dryRun = opts.dryRun ?? false;
   const now = opts.now ?? new Date();

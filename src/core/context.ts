@@ -209,8 +209,9 @@ export async function apiSurface(
 ): Promise<string> {
   let files: string[];
   try {
-    const out = await simpleGit({ baseDir: repo.path }).raw(['ls-files']);
-    files = out.split('\n').map((s) => s.trim()).filter(Boolean);
+    // -z: git quotes a path outside plain ASCII, and the quoted form cannot be read.
+    const out = await simpleGit({ baseDir: repo.path }).raw(['ls-files', '-z']);
+    files = out.split('\0').filter(Boolean);
   } catch {
     return '(not a git repo yet)';
   }

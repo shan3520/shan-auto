@@ -871,7 +871,7 @@ describe('repoSymbols', () => {
     return dir;
   };
 
-  const RAGFORGE = {
+  const EXAMPLE_API = {
     'app/services/document_search.py':
       'def search_documents(docs, q):\n    return []\n\ndef search_documents_paginated(docs, q, page):\n    return []\n',
     'app/api/search.py': 'from app.services.document_search import search_documents\n',
@@ -880,7 +880,7 @@ describe('repoSymbols', () => {
   };
 
   it('says where a name is declared and everywhere it is named', () => {
-    const sym = repoSymbols(treeWith(RAGFORGE))!;
+    const sym = repoSymbols(treeWith(EXAMPLE_API))!;
     expect(sym).not.toBeNull();
     expect(sym.declaredIn('search_documents')).toEqual(['app/services/document_search.py']);
     expect(sym.usedIn('search_documents').sort()).toEqual([

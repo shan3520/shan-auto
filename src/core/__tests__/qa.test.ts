@@ -85,6 +85,18 @@ describe('reviewIssues', () => {
     expect(issues[0]).toMatch(/reason NOT to ship/);
   });
 
+  /*
+   * Reviewers point at code the way people do, with a line number on the end.
+   * Read as part of the path, `src/summary.ts:42` matched no changed file and
+   * the finding went back as off-patch - and inside the repair loop the cheap
+   * way out of that is to drop the finding and ship.
+   */
+  it('accepts a finding that names its file with a line number', () => {
+    for (const file of ['src/summary.ts:42', 'src/summary.ts:42:7', './src/summary.ts:42', 'src/summary.ts#L42-L50']) {
+      expect(reviewIssues(review({ findings: [finding({ file })] }), opts()), file).toEqual([]);
+    }
+  });
+
   it('rejects a finding about a file this task never touched', () => {
     const issues = reviewIssues(
       review({ findings: [finding({ file: 'src/other.ts' })] }),

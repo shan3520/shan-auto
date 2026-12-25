@@ -238,6 +238,20 @@ describe('one task and its own thread', () => {
     expect(out).not.toContain('xxx');
   });
 
+  /*
+   * Review findings and gate output are model-written markdown, and a model
+   * reaching for structure writes `### Findings`. Splitting the day on every
+   * `### ` line cut the entry there, and the findings below the heading -
+   * the part the retry exists to read - were thrown away with the fragment.
+   */
+  it('keeps the part of an entry below a markdown heading of its own', () => {
+    put('T-mine', 'review', 'REWORK: two problems\n### Findings\n- the cap is never enforced', at(9, 0));
+
+    const out = readTaskThread('T-mine', 2000, dir);
+    expect(out).toContain('two problems');
+    expect(out).toContain('the cap is never enforced');
+  });
+
   it('reads oldest first, so the last word is the last thing read', () => {
     put('T-mine', 'gate', 'GATE_FAIL: first go', at(9, 0));
     put('T-mine', 'review', 'REWORK: second go', at(9, 5));

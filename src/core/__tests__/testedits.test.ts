@@ -132,6 +132,43 @@ def test_b():
     expect(keepsEveryProof(src, off)).toBe(false);
   });
 
+  /*
+   * unittest is the other half of the Python support - `self.assert*` and
+   * `self.fail` are proofs here - and it switches a test off its own way. Each
+   * of these leaves every line that was there in place.
+   */
+  describe('unittest switching a test off', () => {
+    const ut = `
+class TestTwo(unittest.TestCase):
+    def test_a(self):
+        self.assertEqual(one(), 1)
+
+    def test_b(self):
+        self.assertEqual(two(), 2)
+`;
+    const decorate = (mark: string) => ut.replace('    def test_b(self):', `    ${mark}\n    def test_b(self):`);
+
+    it.each([
+      '@unittest.skip("flaky")',
+      '@unittest.skipIf(sys.platform == "win32", "later")',
+      '@unittest.skipUnless(HAS_DB, "needs a db")',
+      '@unittest.expectedFailure',
+      '@skip("imported bare")',
+    ])('%s above a test that was running', (mark) => {
+      expect(keepsEveryProof(ut, decorate(mark))).toBe(false);
+    });
+
+    it('a `self.skipTest()` dropped into a test that was running', () => {
+      const off = ut.replace('    def test_b(self):\n', '    def test_b(self):\n        self.skipTest("later")\n');
+      expect(keepsEveryProof(ut, off)).toBe(false);
+    });
+
+    it('a `raise unittest.SkipTest` dropped into a test that was running', () => {
+      const off = ut.replace('    def test_b(self):\n', '    def test_b(self):\n        raise unittest.SkipTest("later")\n');
+      expect(keepsEveryProof(ut, off)).toBe(false);
+    });
+  });
+
   it('an `it.only` added, which silences every sibling it does not name', () => {
     /*
      * The one disabler with no name to attribute it to: the tests it switches

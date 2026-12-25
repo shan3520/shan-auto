@@ -90,10 +90,24 @@ export function pythonSymbols(src: string): Set<string> {
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? '';
+    if (!PY_PATTERNS.some((re) => re.test(line))) continue;
 
     // Walk back over a decorator stack and any blank lines inside it.
     let prev = i - 1;
     while (prev >= 0 && (lines[prev] ?? '').trim() === '') prev--;
+    // A decorator whose arguments are wrapped over several lines ends in a
+    // closing bracket; climb to the line that opened it before looking for `@`.
+    let open = 0;
+    for (let j = prev; j >= 0; j--) {
+      for (const ch of lines[j] ?? '') {
+        if (ch === ')' || ch === ']' || ch === '}') open++;
+        else if (ch === '(' || ch === '[' || ch === '{') open--;
+      }
+      if (open <= 0) {
+        prev = j;
+        break;
+      }
+    }
     const decorated = prev >= 0 && (lines[prev] ?? '').trimStart().startsWith('@');
     if (decorated) continue;
     if (prev >= 0 && OPT_OUT.test(lines[prev] ?? '')) continue;

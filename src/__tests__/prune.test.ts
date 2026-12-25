@@ -222,3 +222,31 @@ describe('formatBytes', () => {
     expect(formatBytes(8.5 * 1024 * 1024)).toBe('8.5 MB');
   });
 });
+
+/*
+ * `sa prune` calls prune() with no directory, and the default was the checkout's
+ * own data/ whatever SHANAUTO_DB said. Everything that WRITES there - the
+ * journal, the run log, the artifacts - follows SHANAUTO_DB through dataRoot(),
+ * so a redirected instance swept the real working record and never its own.
+ */
+describe('prune with no directory given', () => {
+  it('sweeps the data directory this instance writes to', () => {
+    const redirected = mkdtempSync(join(tmpdir(), 'sa-prune-redirect-'));
+    const was = process.env.SHANAUTO_DB;
+    process.env.SHANAUTO_DB = join(redirected, 'shanauto.db');
+    try {
+      const old = join(redirected, 'journal', '2026-07-01.md');
+      mkdirSync(join(redirected, 'journal'), { recursive: true });
+      writeFileSync(old, 'old\n', 'utf8');
+      utimesSync(old, daysAgo(38), daysAgo(38));
+
+      // Dry run: whichever directory it picks, nothing is deleted.
+      const out = prune(WEEK, { dryRun: true, now: NOW });
+      expect(out.removed.map((e) => e.path)).toEqual([old]);
+      expect(isProtected(old)).toBe(false);
+    } finally {
+      process.env.SHANAUTO_DB = was;
+      rmSync(redirected, { recursive: true, force: true });
+    }
+  });
+});

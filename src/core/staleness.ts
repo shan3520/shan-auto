@@ -41,8 +41,13 @@ const FRESH: StalenessResult = { verdict: 'FRESH', evidence: '' };
  * be the one outcome this check must never produce.
  */
 
-/** Paths compare case- and separator-insensitively; Windows and git disagree. */
-const normPath = (s: unknown) => (typeof s === 'string' ? s.trim().replace(/\\/g, '/').toLowerCase() : '');
+/**
+ * Paths compare case- and separator-insensitively; Windows and git disagree.
+ * A leading `./` is dropped too: a claim keeps the model's `./src/a.ts` while a
+ * resolution records git's `src/a.ts`, and the two must count as one file.
+ */
+const normPath = (s: unknown) =>
+  typeof s === 'string' ? s.trim().replace(/\\/g, '/').replace(/^(\.\/)+/, '').toLowerCase() : '';
 /** Symbols are JS identifiers — case is significant. */
 const normSym = (s: unknown) => (typeof s === 'string' ? s.trim() : '');
 

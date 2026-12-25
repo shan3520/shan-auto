@@ -94,6 +94,33 @@ describe('unblockDependents', () => {
     expect(ledger.getTask(ids[2]!)!.status).toBe('ready');
   });
 
+  /*
+   * PlannedTaskSchema accepts any array of indexes, so a model that lists the
+   * same prerequisite twice is a valid plan. Counting matching rows against
+   * the raw list length left such a task pending forever.
+   */
+  it('frees a task that names the same dependency twice', () => {
+    const ids = ledger.insertTasks(null, 'r1', [
+      task({ title: 'a' }),
+      task({ title: 'b', depends_on: [0, 0] }),
+    ]);
+    ledger.markCommitted(ids[0]!, 'sha1');
+    expect(ledger.getTask(ids[1]!)!.status).toBe('ready');
+  });
+
+  it('frees a row already stored with a repeated dependency', () => {
+    const ids = ledger.insertTasks(null, 'r1', [
+      task({ title: 'a' }),
+      task({ title: 'b', depends_on: [0] }),
+    ]);
+    ledger
+      .open()
+      .prepare('UPDATE tasks SET depends_on=? WHERE id=?')
+      .run(JSON.stringify([ids[0], ids[0]]), ids[1]!);
+    ledger.markCommitted(ids[0]!, 'sha1');
+    expect(ledger.getTask(ids[1]!)!.status).toBe('ready');
+  });
+
   it('handles malformed JSON in depends_on gracefully', () => {
     const ids = ledger.insertTasks(null, 'r1', [
       task({ title: 'a' }),
@@ -1209,5 +1236,35 @@ describe('a stopped milestone gets one more chance without being asked', () => {
 
     expect(ledger.autoReplanBlocked()).toEqual([]);
     expect(statusOf(ms)).toBe(ledger.MILESTONE_DONE_STATUS);
+  });
+});
+
+/*
+ * Commits are ingested with git's author date, which carries the author's own
+ * offset (`2026-08-03T01:00:00+05:30`), while every window is asked for in UTC
+ * (`...Z`). Compared as text, that commit - 19:30 UTC on the 2nd - sorted after
+ * midnight on the 3rd and fell out of the day it happened on. A date-only
+ * timestamp, which an imported memory can carry, sorted before its own day.
+ */
+describe('resolution timestamps written with an offset', () => {
+  it('fall in the UTC window they actually belong to', () => {
+    const repo = 'tz-window';
+    ledger.addResolution({ repo, kind: 'external_commit', reason: 'late night in IST', occurred_at: '2026-08-03T01:00:00+05:30' });
+    ledger.addResolution({ repo, kind: 'decision', reason: 'date only', occurred_at: '2026-08-02' });
+
+    const inDay = ledger
+      .resolutionsBetween(repo, '2026-08-02T00:00:00.000Z', '2026-08-03T00:00:00.000Z')
+      .map((r) => r.reason);
+    expect(inDay.sort()).toEqual(['date only', 'late night in IST']);
+    expect(ledger.resolutionsBetween(repo, '2026-08-03T00:00:00.000Z', '2026-08-04T00:00:00.000Z')).toEqual([]);
+  });
+
+  it('order by the moment, not by how the moment is spelled', () => {
+    const repo = 'tz-order';
+    ledger.addResolution({ repo, kind: 'external_commit', reason: 'earlier', occurred_at: '2026-08-03T01:00:00+05:30' });
+    ledger.addResolution({ repo, kind: 'external_commit', reason: 'later', occurred_at: '2026-08-02T21:00:00.000Z' });
+
+    expect(ledger.resolutionsByKind(repo, ['external_commit'], 10).map((r) => r.reason)).toEqual(['later', 'earlier']);
+    expect(ledger.earliestResolutionAt(repo)).toBe('2026-08-03T01:00:00+05:30');
   });
 });

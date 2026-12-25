@@ -213,7 +213,7 @@ describe('isUncheckedRemoval', () => {
  * `src` — it exists on disk but is untracked, which is precisely why this check
  * reads git rather than the filesystem.
  */
-const RAGFORGE = new Set([
+const EXAMPLE_API = new Set([
   '.env.example',
   '.gitignore',
   'agents.md',
@@ -246,7 +246,7 @@ describe('phantomRoot', () => {
         ['frontend/src/components/GroupSidebar.tsx', 'frontend/src/app/layout.tsx']],
     ];
     for (const [title, files_hint] of real) {
-      expect(phantomRoot(task({ title, files_hint, verify_cmd: PY_GATE }), RAGFORGE), title).toBe(
+      expect(phantomRoot(task({ title, files_hint, verify_cmd: PY_GATE }), EXAMPLE_API), title).toBe(
         'frontend',
       );
     }
@@ -261,7 +261,7 @@ describe('phantomRoot', () => {
       verify_cmd:
         `node -e "const fs=require('fs'); process.exit(fs.readFileSync('frontend/src/components/SearchBar.tsx', 'utf8').includes('group_id') ? 0 : 1)"`,
     });
-    expect(phantomRoot(t, RAGFORGE)).toBeNull();
+    expect(phantomRoot(t, EXAMPLE_API)).toBeNull();
   });
 
   it('leaves the real backend tasks from the same run alone', () => {
@@ -271,18 +271,18 @@ describe('phantomRoot', () => {
       ['app/api/groups.py', 'tests/api/test_groups.py'],
     ];
     for (const files_hint of real) {
-      expect(phantomRoot(task({ files_hint, verify_cmd: PY_GATE }), RAGFORGE), files_hint[0]).toBeNull();
+      expect(phantomRoot(task({ files_hint, verify_cmd: PY_GATE }), EXAMPLE_API), files_hint[0]).toBeNull();
     }
   });
 
   it('allows a new directory alongside work in one that exists', () => {
     const t = task({ files_hint: ['frontend/x.tsx', 'app/api/y.py'], verify_cmd: PY_GATE });
-    expect(phantomRoot(t, RAGFORGE)).toBeNull();
+    expect(phantomRoot(t, EXAMPLE_API)).toBeNull();
   });
 
   it('does not strip the leading dot off a real dotfile root', () => {
-    expect(phantomRoot(task({ files_hint: ['.env.example'] }), RAGFORGE)).toBeNull();
-    expect(phantomRoot(task({ files_hint: ['./app/api/x.py'] }), RAGFORGE)).toBeNull();
+    expect(phantomRoot(task({ files_hint: ['.env.example'] }), EXAMPLE_API)).toBeNull();
+    expect(phantomRoot(task({ files_hint: ['./app/api/x.py'] }), EXAMPLE_API)).toBeNull();
   });
 
   it('treats an unknown tree as "cannot tell", not as "reject everything"', () => {
@@ -292,10 +292,10 @@ describe('phantomRoot', () => {
   });
 
   it('does not fire when the task names no paths', () => {
-    expect(phantomRoot(task({ files_hint: [] }), RAGFORGE)).toBeNull();
+    expect(phantomRoot(task({ files_hint: [] }), EXAMPLE_API)).toBeNull();
   });
 
   it('is case-insensitive about the root', () => {
-    expect(phantomRoot(task({ files_hint: ['App/api/x.py'] }), RAGFORGE)).toBeNull();
+    expect(phantomRoot(task({ files_hint: ['App/api/x.py'] }), EXAMPLE_API)).toBeNull();
   });
 });

@@ -63,7 +63,18 @@ function mentions(src: string, name: string): boolean {
   // Escaped: a symbol name is data, and a plan that ever produced a regex
   // metacharacter would otherwise throw here rather than answer.
   const safe = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`\\b${safe}\\b`).test(src);
+  /*
+   * `\b` only means "whole word" next to a word character. A name that starts
+   * with `$` (`$store`, `$emit`) or ends in `)` (`main()`) has no `\b` beside a
+   * space or a newline, so it was reported as appearing nowhere in a file that
+   * plainly holds it - a false "contradicted". So `\b` is kept only on an
+   * edge that is a word character, and a leading `$` is instead required not to
+   * continue another identifier. Plain names match exactly as before.
+   */
+  const first = name.charAt(0);
+  const head = /\w/.test(first) ? '\\b' : first === '$' ? '(?<![\\w$])' : '';
+  const tail = /\w/.test(name.charAt(name.length - 1)) ? '\\b' : '';
+  return new RegExp(`${head}${safe}${tail}`).test(src);
 }
 
 /**

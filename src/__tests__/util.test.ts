@@ -58,6 +58,21 @@ describe('extractJson', () => {
   it('throws on output containing no json at all', () => {
     expect(() => extractJson('I cannot help with that.')).toThrow();
   });
+
+  it('finds the json block when another fenced block comes first', () => {
+    const raw = 'The change:\n```ts\nfunction f() { return 1; }\n```\nResult:\n```json\n{"a":1}\n```';
+    expect(extractJson(raw)).toEqual({ a: 1 });
+  });
+
+  it('prefers a json-tagged block over an earlier untagged one', () => {
+    const raw = '```\n{"example":true}\n```\nActual answer:\n```json\n{"a":1}\n```';
+    expect(extractJson(raw)).toEqual({ a: 1 });
+  });
+
+  it('survives a stray brace in the prose around an unfenced object', () => {
+    expect(extractJson('Here: {"a":1}\nUse {name} as the placeholder.')).toEqual({ a: 1 });
+    expect(extractJson('Template {name - then {"a":"}"}')).toEqual({ a: '}' });
+  });
 });
 
 describe('withinWorkHours', () => {

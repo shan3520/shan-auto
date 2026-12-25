@@ -74,10 +74,15 @@ const PROOF = [
  * task for adding a new test it marked skip, which weakens nothing and is
  * occasionally what the brief asked for. What is refused is a test that was
  * running before this task and is not running now.
+ *
+ * unittest has its own spellings of the same move - the `@unittest.skip*` and
+ * `@expectedFailure` decorators, `self.skipTest()` and `raise SkipTest` - and
+ * they leave every line in place just as the pytest ones do.
  */
-const DECORATED_OFF = /^@pytest\.mark\.(skip|skipif|xfail)\b/;
+const DECORATED_OFF =
+  /^@(pytest\.mark\.(skip|skipif|xfail)|(unittest\.)?(skip|skipIf|skipUnless|expectedFailure))\b/;
 const DECLARED_OFF = /^(x(it|describe|test)\s*\(|(it|test|describe)\.(skip|todo|failing)\b)/;
-const CALLED_OFF = /\bpytest\.(skip|xfail)\s*\(/;
+const CALLED_OFF = /\bpytest\.(skip|xfail)\s*\(|\bself\.skipTest\s*\(|\braise\s+(unittest\.)?SkipTest\b/;
 
 /**
  * `.only` is a switch on every OTHER test, so it is counted, not named.

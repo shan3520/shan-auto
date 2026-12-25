@@ -701,8 +701,10 @@ export async function rollback(
    * in the tree for the next task to trip over, but say so: this path CAN lose
    * an owner's concurrent edit.
    */
-  const trackedOut = await safeGit(git.raw(['ls-tree', '-r', '--name-only', 'HEAD']), '');
-  const tracked = new Set(trackedOut.split('\n').map((s) => s.trim()).filter(Boolean));
+  // -z: a quoted name would read as untracked, and be quarantined and removed
+  // instead of restored.
+  const trackedOut = await safeGit(git.raw(['ls-tree', '-r', '--name-only', '-z', 'HEAD']), '');
+  const tracked = new Set(trackedOut.split('\0').filter(Boolean));
 
   // F10: outside the repo, so diffStat (which lists every untracked file) can
   // never see the copies as new work for the next task to trip over.
@@ -766,8 +768,17 @@ export async function rollback(
  * @returns {Promise<string[]>} A list of tracked file paths.
  */
 export async function listFiles(repo: Repo): Promise<string[]> {
-  const out = await safeGit(g(repo).raw(['ls-files']), '');
-  return out.split('\n').filter(Boolean);
+  return safeGit(trackedPaths(repo), []);
+}
+
+/**
+ * `git ls-files`, NUL-separated. Without `-z` git C-quotes any path with a byte
+ * outside printable ASCII (`docs/café.md` reads `"docs/caf\303\251.md"`), which
+ * names no file on disk and, split on `/`, a directory called `"docs`.
+ */
+async function trackedPaths(repo: Repo): Promise<string[]> {
+  const out = await g(repo).raw(['ls-files', '-z']);
+  return out.split('\0').filter(Boolean);
 }
 
 /* ---------- history inspection, for resolution memory ---------- */
@@ -836,11 +847,12 @@ export async function changedFilesBetween(
   from: string | null,
   to = 'HEAD',
 ): Promise<string[]> {
+  // -z, so a path outside plain ASCII is not returned in git's quoted form.
   const args = from
-    ? ['diff', '--name-only', `${from}..${to}`]
-    : ['show', '--name-only', '--format=', to];
+    ? ['diff', '--name-only', '-z', `${from}..${to}`]
+    : ['show', '--name-only', '-z', '--format=', to];
   const raw = await safeGit(g(repo).raw(args), '', `Could not diff ${from ?? 'root'}..${to} in ${repo.id}`);
-  return [...new Set(raw.split('\n').map((s) => s.trim()).filter(Boolean))];
+  return [...new Set(raw.split('\0').map((s) => s.trim()).filter(Boolean))];
 }
 
 /** File contents at a specific SHA, or '' if the file did not exist then. */
@@ -1022,9 +1034,8 @@ export async function hasRemote(repo: Repo): Promise<boolean> {
 export async function trackedRoots(repo: Repo): Promise<Set<string>> {
   return safeGit(
     (async () => {
-      const out = await g(repo).raw(['ls-files']);
       const roots = new Set<string>();
-      for (const line of out.split('\n')) {
+      for (const line of await trackedPaths(repo)) {
         const first = line.trim().split(/[/\\]/)[0];
         if (first) roots.add(first.toLowerCase());
       }
@@ -1038,8 +1049,7 @@ export async function trackedRoots(repo: Repo): Promise<Set<string>> {
 export async function fileTree(repo: Repo, limit = 200): Promise<string> {
   return safeGit(
     (async () => {
-      const out = await g(repo).raw(['ls-files']);
-      const lines = out.split('\n').filter(Boolean);
+      const lines = await trackedPaths(repo);
       const shown = lines.slice(0, limit).join('\n');
       return lines.length > limit ? `${shown}\n...(${lines.length - limit} more files)` : shown || '(empty repo)';
     })(),
