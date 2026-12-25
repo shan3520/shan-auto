@@ -174,6 +174,11 @@ function bare(tok: string): string {
   return tok.replace(/^['"]+|['"]+$/g, '');
 }
 
+/** The file a token names: a pytest node id `tests/x.py::test_y` names `tests/x.py`. */
+function fileOf(tok: string): string {
+  return bare(tok).split('::')[0] ?? '';
+}
+
 /**
  * The source files a verify command names.
  *
@@ -184,7 +189,7 @@ function bare(tok: string): string {
 export function verifyTargets(cmd: string): string[] {
   const out: string[] = [];
   for (const raw of cmd.split(/\s+/)) {
-    const tok = bare(raw);
+    const tok = fileOf(raw);
     if (!tok || tok.startsWith('-')) continue;
     if (/\.(py|ts|tsx|js|jsx|mjs|go|rb|java)$/.test(tok)) out.push(tok);
   }
@@ -211,7 +216,7 @@ export function checkCovers(checkCmd: string, verifyCmd: string): boolean {
   if (!targets.size) return false;
   const withoutPaths = gate
     .split(/\s+/)
-    .filter((t) => !targets.has(bare(t)))
+    .filter((t) => !targets.has(fileOf(t)))
     .join(' ');
   return withoutPaths === permitted;
 }

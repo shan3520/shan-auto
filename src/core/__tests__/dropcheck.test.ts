@@ -162,6 +162,22 @@ describe('checking a claim that the work was already there', () => {
     expect(() => checkDropClaim(repo(), task())).not.toThrow();
     expect(checkDropClaim(repo(), task()).verdict).toBe('contradicted');
   });
+
+  it('finds a name that starts with $ or ends in (), which \\b alone never matched', () => {
+    // A false "contradicted" here tells the next attempt the work is missing
+    // when it is sitting in the file.
+    claimStore.value = { paths: ['store.js'], symbols: ['$store', 'createStore()'] };
+    file('store.js', 'export const $store = createStore();\nfunction createStore() {}\n');
+
+    expect(checkDropClaim(repo(), task()).verdict).toBe('confirmed');
+  });
+
+  it('still refuses a $ name that only appears inside a longer identifier', () => {
+    claimStore.value = { paths: ['store.js'], symbols: ['$store'] };
+    file('store.js', 'export const my$store = 1;\nexport const $stores = 2;\n');
+
+    expect(checkDropClaim(repo(), task()).verdict).toBe('contradicted');
+  });
 });
 
 describe('what a contradicted claim tells the next attempt', () => {

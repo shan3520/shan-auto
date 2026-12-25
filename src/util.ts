@@ -65,11 +65,21 @@ export function ensureDir(path: string): void {
 /**
  * Pull the first fenced json block out of an LLM response.
  * Falls back to the widest {...} span, because models leak prose ~10% of the time.
+ *
+ * Every fenced block is a candidate, json-tagged ones first: a model that shows
+ * a ```ts snippet before its ```json answer used to have the closing fence of
+ * the snippet read as the opening of the answer, which captured nothing. And
+ * when the widest span fails because the prose around an unfenced answer has a
+ * brace of its own ("use {name} as a placeholder"), each balanced object is
+ * tried in turn instead of giving up on a response that does contain the JSON.
  */
 export function extractJson(raw: string): unknown {
-  const fenced = raw.match(/```(?:json)?\s*\n([\s\S]*?)```/);
-  const candidates: string[] = [];
-  if (fenced?.[1]) candidates.push(fenced[1]);
+  const tagged: string[] = [];
+  const untagged: string[] = [];
+  for (const m of raw.matchAll(/```([\w-]*)[ \t]*\r?\n([\s\S]*?)```/g)) {
+    (m[1]?.toLowerCase() === 'json' ? tagged : untagged).push(m[2] ?? '');
+  }
+  const candidates: string[] = [...tagged, ...untagged];
 
   const first = raw.indexOf('{');
   const last = raw.lastIndexOf('}');
@@ -83,7 +93,41 @@ export function extractJson(raw: string): unknown {
       /* try next */
     }
   }
+  for (const c of balancedObjects(raw)) {
+    try {
+      return JSON.parse(c);
+    } catch {
+      /* try next */
+    }
+  }
   throw new Error('No parseable JSON found in response');
+}
+
+/** Each top-level-balanced {...} span in `text`, ignoring braces inside JSON strings. */
+function* balancedObjects(text: string, maxStarts = 200): Generator<string> {
+  let from = text.indexOf('{');
+  for (let starts = 0; from !== -1 && starts < maxStarts; starts++) {
+    let depth = 0;
+    let inString = false;
+    let end = -1;
+    for (let i = from; i < text.length; i++) {
+      const ch = text[i];
+      if (inString) {
+        if (ch === '\\') i++;
+        else if (ch === '"') inString = false;
+      } else if (ch === '"') {
+        inString = true;
+      } else if (ch === '{') {
+        depth++;
+      } else if (ch === '}' && --depth === 0) {
+        end = i;
+        break;
+      }
+    }
+    // An unclosed brace in prose ("use {name") must not hide a later object.
+    if (end !== -1) yield text.slice(from, end + 1);
+    from = text.indexOf('{', from + 1);
+  }
 }
 
 /**

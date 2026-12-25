@@ -53,6 +53,20 @@ describe('verifyTargets', () => {
     expect(verifyTargets('pytest "tests/a b/test_x.py"')).not.toContain('tests/a b/test_x.py');
   });
 
+  /*
+   * pytest's node ids are the usual way to narrow a gate to one test, and the
+   * file is the part before `::`. Matching on the extension alone saw no file
+   * in `tests/x.py::test_y` and told the agent nothing about what is checked.
+   */
+  it('names the file of a pytest node id', () => {
+    expect(verifyTargets('python -m pytest -q tests/api/test_stats.py::test_counts')).toEqual([
+      'tests/api/test_stats.py',
+    ]);
+    expect(verifyTargets('pytest "tests/x.py::TestA::test_b[a-b]" tests/x.py::test_c')).toEqual([
+      'tests/x.py',
+    ]);
+  });
+
   it('does not repeat a path the gate names twice', () => {
     expect(verifyTargets('pytest tests/x.py && pytest tests/x.py')).toEqual(['tests/x.py']);
   });
@@ -63,6 +77,10 @@ describe('checkCovers', () => {
     // The exact example-api shape, and the reason the agent has no need of the
     // narrow spelling it keeps getting denied.
     expect(checkCovers('python -m pytest -q', 'python -m pytest -q tests/db/test_x.py')).toBe(true);
+  });
+
+  it('is true when the gate narrows the permitted command to one test', () => {
+    expect(checkCovers('python -m pytest -q', 'python -m pytest -q tests/db/test_x.py::test_y')).toBe(true);
   });
 
   it('is true when they are the same command', () => {

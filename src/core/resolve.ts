@@ -50,12 +50,15 @@ export function resolveCommitFiles(
 
   let hint: string[] = [];
   try {
-    hint = JSON.parse(filesHintJson) as string[];
+    const parsed: unknown = JSON.parse(filesHintJson);
+    // A row that holds `null` or an object is as malformed as one that is not
+    // JSON; treat both as "no hint" rather than crash on `.map`.
+    if (Array.isArray(parsed)) hint = parsed.filter((h): h is string => typeof h === 'string');
   } catch {
     hint = [];
   }
-  const allowed = new Set(hint.map((h) => h.replace(/\\/g, '/')));
-  const files = gateFiles.filter((f) => allowed.has(f.replace(/\\/g, '/')));
+  const allowed = new Set(hint.map(repoPath));
+  const files = gateFiles.filter((f) => allowed.has(repoPath(f)));
   if (files.length === 0) {
     return {
       files: [],
@@ -67,4 +70,15 @@ export function resolveCommitFiles(
     };
   }
   return { files, refused: null };
+}
+
+/**
+ * The form a hint and a gate path are compared in. The planner accepts a hint
+ * written as `./src/a.ts` (its own comparisons strip the `./`) and stores it as
+ * the model wrote it, while git reports `src/a.ts` - so without the same
+ * normalisation here, `sa resolve` refused a correct handoff as "none of this
+ * task's files".
+ */
+function repoPath(p: string): string {
+  return p.trim().replace(/\\/g, '/').replace(/^\.\//, '');
 }

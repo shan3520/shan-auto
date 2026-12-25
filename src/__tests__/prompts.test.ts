@@ -187,3 +187,26 @@ describe('the reviewer reports an undeclared contract change without rejecting f
     expect(prompt('qa').replace(/\s+/g, ' ')).toContain('the junior did not write the plan');
   });
 });
+
+/*
+ * fill() puts code, diffs and model output into prompts, and those carry `$`
+ * sequences of their own: `$$` is a shell PID, `$'...'` is bash quoting, and
+ * `$&` turns up in regex code. String.replaceAll reads all of them as
+ * replacement patterns, so the reviewer was shown code that was not the code.
+ * Values must also land verbatim: one that happens to contain another key's
+ * placeholder is data, not a second slot to fill.
+ */
+describe('fill', () => {
+  it('inserts values with $ sequences exactly as given', () => {
+    const value = "echo $$ && printf $'a\\n' && s.replace(re, '$&') && x=$` + y";
+    expect(fill('<<{{PATCH}}>>', { PATCH: value })).toBe(`<<${value}>>`);
+  });
+
+  it('does not fill a placeholder that arrived inside another value', () => {
+    expect(fill('{{A}} / {{B}}', { A: 'shows {{B}} literally', B: 'b' })).toBe('shows {{B}} literally / b');
+  });
+
+  it('still fills every occurrence of a key and leaves unknown keys alone', () => {
+    expect(fill('{{A}}{{A}} {{Z}}', { A: 1 })).toBe('11 {{Z}}');
+  });
+});

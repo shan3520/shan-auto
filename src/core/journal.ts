@@ -258,7 +258,9 @@ export function readTaskThread(
     for (const day of journalDays(dir).reverse()) {
       if (used >= maxChars) break;
       const entries = stripArchivePaths(readDay(day, dir))
-        .split(/^(?=### )/m)
+        // Split only where formatEntry starts an entry: a detail is free text,
+        // and a `### Findings` inside one is part of that entry.
+        .split(/^(?=### \d{2}:\d{2} · )/m)
         .filter((e) => e.startsWith('### '));
 
       for (const entry of entries.reverse()) {

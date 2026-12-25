@@ -227,9 +227,14 @@ export function prompt(name: string): string {
   return `${prompt(PREAMBLE).trim()}\n\n${body}`;
 }
 
+/**
+ * Substitute `{{KEY}}` placeholders in one pass, with each value inserted
+ * literally. A replacer function, because a replacement STRING has its `$&`,
+ * `$$` and `` $` `` read as patterns, and code and diffs are full of those. One
+ * pass, so a value that contains another key's placeholder stays as written.
+ */
 export function fill(tpl: string, vars: Record<string, string | number>): string {
-  return Object.entries(vars).reduce(
-    (acc, [k, v]) => acc.replaceAll(`{{${k}}}`, String(v)),
-    tpl,
+  return tpl.replace(/\{\{([^{}]+)\}\}/g, (whole, key: string) =>
+    Object.hasOwn(vars, key) ? String(vars[key]) : whole,
   );
 }

@@ -165,6 +165,16 @@ describe('assessStaleness — normalisation', () => {
     expect(r.verdict).toBe('DRIFTED');
   });
 
+  it('matches a ./-prefixed claimed path against the path git records', () => {
+    // normaliseClaim keeps the model's spelling; resolutions come from git.
+    for (const path of ['./src/util.ts', '.\\src\\util.ts']) {
+      const r = assessStaleness(claim({ symbols: [], paths: [path] }), 'head0', 'head9', [
+        res({ paths: ['src/util.ts'] }),
+      ]);
+      expect(r.verdict, path).toBe('DRIFTED');
+    }
+  });
+
   it('treats symbols as case-sensitive, because identifiers are', () => {
     const r = assessStaleness(claim({ symbols: ['Sleep'] }), 'head0', 'head9', [
       res({ symbols: ['sleep'] }),

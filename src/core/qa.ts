@@ -125,9 +125,18 @@ export interface ReviewIssueOpts {
   hasBrief: boolean;
 }
 
-/** Compare paths the way the two sides spell them, not the way git prints them. */
+/**
+ * Compare paths the way the two sides spell them, not the way git prints them.
+ * A reviewer's `file` often carries a location (`a.ts:42`, `a.ts:42:7`,
+ * `a.ts#L42-L50`); that names the same file.
+ */
 function norm(p: string): string {
-  return p.trim().replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
+  return p
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/^\.\//, '')
+    .replace(/(?::\d+){1,2}$|#L\d+(?:-L?\d+)?$/, '')
+    .toLowerCase();
 }
 
 /**

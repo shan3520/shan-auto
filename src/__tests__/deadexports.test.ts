@@ -175,6 +175,26 @@ describe('findDeadExports on Python', () => {
     expect(dead.map((d) => d.symbol)).not.toContain('get_clustered_queries');
   });
 
+  it('leaves a route alone when its decorator is wrapped over several lines', async () => {
+    // What Black does to a decorator with a few keyword arguments. The line
+    // above the `def` is the closing bracket, not the `@`.
+    write(
+      'app/api/wrapped.py',
+      'from fastapi import APIRouter\n\nrouter = APIRouter()\n\n\n@router.get(\n    "/clustered/summary",\n    response_model=list[dict],\n    status_code=200,\n)\ndef get_cluster_summary(limit: int = 10):\n    return []\n',
+    );
+    const dead = await findDeadExports(prepo, ['app/api/wrapped.py']);
+    expect(dead.map((d) => d.symbol)).not.toContain('get_cluster_summary');
+  });
+
+  it('still flags a function under a wrapped call that is not a decorator', async () => {
+    write(
+      'app/services/afterwrap.py',
+      'SETTINGS = dict(\n    a=1,\n)\ndef nobody_calls_me():\n    return SETTINGS\n',
+    );
+    const dead = await findDeadExports(prepo, ['app/services/afterwrap.py']);
+    expect(dead.map((d) => d.symbol)).toContain('nobody_calls_me');
+  });
+
   it('leaves a response model that only its own endpoint names', async () => {
     // Defined beside the route, passed to response_model=, never imported. In
     // TypeScript that pattern means dead; in Python it means normal.

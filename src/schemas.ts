@@ -77,11 +77,29 @@ export const RetentionSchema = z.object({
 });
 export type RetentionConfig = z.infer<typeof RetentionSchema>;
 
+/**
+ * A zero-padded 24-hour clock time. withinWorkHours() turns anything else into
+ * NaN minutes, every comparison against NaN is false, and the run then stops at
+ * its first check as "outside work hours" - every day, with a config that
+ * loaded without complaint. Zero-padding also makes string order equal time
+ * order, which the start < end check below and the TUI both rely on.
+ */
+const ClockTime = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be a 24-hour time as "HH:MM", e.g. "07:00"');
+
+const WorkHoursSchema = z
+  .object({ start: ClockTime, end: ClockTime })
+  .refine((w) => w.start < w.end, {
+    message: 'end must be later than start (a window crossing midnight is not supported)',
+    path: ['end'],
+  });
+
 export const SystemSchema = z.object({
   daily_target: z.number().int().positive(),
   max_daily_commits: z.number().int().positive(),
   overselect: z.number().int().nonnegative().default(4),
-  work_hours: z.object({ start: z.string(), end: z.string() }),
+  work_hours: WorkHoursSchema,
   timeouts: z.object({
     task_s: z.number(),
     verify_s: z.number(),

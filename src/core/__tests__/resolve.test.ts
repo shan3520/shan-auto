@@ -70,6 +70,20 @@ describe('resolveCommitFiles — the files_hint intersection', () => {
     expect(refused).toMatch(/\(none\)/);
   });
 
+  it('matches a hint written with a leading ./, as the planner accepts and stores it', () => {
+    const { files, refused } = resolveCommitFiles(gateFiles, '["./src/a.ts", " src/b.ts "]', false);
+    expect(files).toEqual(['src/a.ts', 'src/b.ts']);
+    expect(refused).toBeNull();
+  });
+
+  it('treats a hint that is valid JSON but not a list as empty instead of crashing', () => {
+    for (const json of ['null', '{"src/a.ts":true}', '"src/a.ts"']) {
+      const { files, refused } = resolveCommitFiles(gateFiles, json, false);
+      expect(files).toEqual([]);
+      expect(refused).toMatch(/\(none\)/);
+    }
+  });
+
   it('--force commits the whole verified diff regardless of the hint', () => {
     const { files, refused } = resolveCommitFiles(gateFiles, '["src/a.ts"]', true);
     expect(files).toEqual(gateFiles);

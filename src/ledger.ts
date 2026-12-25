@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import type { OriginatingIdea } from './drivers/contracts.js';
 import { createHash } from 'node:crypto';
 import { p, reportsDir } from './config.js';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { ensureDir, nowIso, shortId, today, writeFileSafe } from './util.js';
 import { log } from './logger.js';
 import type { NormalizedTask, TaskRow, TaskStatus, DailyCommitCount } from './schemas.js';
@@ -186,7 +186,8 @@ export function dbPath(): string {
 export function open(): DatabaseSync {
   if (db) return db;
   const file = dbPath();
-  if (file !== ':memory:') ensureDir(p('data'));
+  // The file's own folder: SHANAUTO_DB can point anywhere, not only into data/.
+  if (file !== ':memory:') ensureDir(dirname(file));
   /*
    * The handle is only cached once it is fully usable.
    *
@@ -825,7 +826,9 @@ export function insertTasks(milestoneId: string | null, repo: string, planned: N
     // depends_on arrives as indexes into `planned`; convert to real task ids.
     planned.forEach((_, i) => ids.push(shortId('T')));
     planned.forEach((t, i) => {
-      const deps = t.depends_on.filter((n) => n < i).map((n) => ids[n]!);
+      // Deduped: a plan may list the same prerequisite twice, and nothing
+      // downstream should have to count it twice.
+      const deps = [...new Set(t.depends_on.filter((n) => n < i))].map((n) => ids[n]!);
       stmt.run(
         ids[i]!,
         milestoneId,
@@ -1092,6 +1095,9 @@ export function unblockDependents(committedId?: string): number {
     // failed to parse can't be checked, so we skip it too — its depends_on is
     // garbage and no commit of ours could be referenced by name inside it.
     if (committedId && parsed && !deps.includes(committedId)) continue;
+    // Rows written before insertTasks deduped can still name one id twice, and
+    // `id IN (a,a)` matches one row, so count against the distinct ids.
+    deps = [...new Set(deps)];
     if (deps.length === 0) {
       d.prepare("UPDATE tasks SET status='ready' WHERE id=?").run(t.id);
       freed++;
@@ -1823,6 +1829,16 @@ export function lastIngestedSha(repo: string): string | null {
   return row?.commit_sha ?? null;
 }
 
+/*
+ * When a memory happened, as a number SQLite can compare. occurred_at is
+ * stored as given - git's author date keeps the author's offset
+ * (`+05:30`), an imported memory may be a bare date - and windows are asked
+ * for in UTC, so comparing the text puts a commit made late in the evening
+ * east of Greenwich after the midnight that followed it. julianday() reads
+ * every one of those spellings as the instant it names.
+ */
+const WHEN = 'julianday(COALESCE(occurred_at, resolved_at))';
+
 /**
  * Resolutions that landed since a task was planned — the "delta".
  *
@@ -1859,7 +1875,7 @@ export function resolutionsForShas(repo: string, shas: string[], since?: string)
       ...(open()
         .prepare(
           `SELECT * FROM resolutions
-           WHERE repo=? AND commit_sha IS NULL AND COALESCE(occurred_at, resolved_at) > ?`,
+           WHERE repo=? AND commit_sha IS NULL AND ${WHEN} > julianday(?)`,
         )
         .all(repo, since) as unknown as Record<string, unknown>[]),
     );
@@ -1914,7 +1930,7 @@ export function searchResolutions(repo: string | null, query: string, limit = 25
   const rows = open()
     .prepare(
       `SELECT * FROM resolutions WHERE ${repoClause}${where}
-       ORDER BY COALESCE(occurred_at, resolved_at) DESC LIMIT ?`,
+       ORDER BY ${WHEN} DESC LIMIT ?`,
     )
     .all(...params) as unknown as Record<string, unknown>[];
   return rows.map(toResolution);
@@ -1982,7 +1998,7 @@ export function resolutionsByKind(repo: string, kinds: ResolutionKind[], limit =
     .prepare(
       `SELECT * FROM resolutions
        WHERE repo=? AND kind IN (${placeholders})
-       ORDER BY COALESCE(occurred_at, resolved_at) DESC LIMIT ?`,
+       ORDER BY ${WHEN} DESC LIMIT ?`,
     )
     .all(repo, ...kinds, limit) as unknown as Record<string, unknown>[];
   return rows.map(toResolution);
@@ -1996,9 +2012,9 @@ export function resolutionsBetween(repo: string, from: string, to: string): Reso
       // otherwise vanish from every rollup. Falling back here is robust however
       // the row got in, where a one-time backfill is not.
       `SELECT * FROM resolutions WHERE repo=?
-         AND COALESCE(occurred_at, resolved_at) >= ?
-         AND COALESCE(occurred_at, resolved_at) <  ?
-       ORDER BY COALESCE(occurred_at, resolved_at) ASC`,
+         AND ${WHEN} >= julianday(?)
+         AND ${WHEN} <  julianday(?)
+       ORDER BY ${WHEN} ASC`,
     )
     .all(repo, from, to) as unknown as Record<string, unknown>[];
   return rows.map(toResolution);
@@ -2007,7 +2023,10 @@ export function resolutionsBetween(repo: string, from: string, to: string): Reso
 /** Oldest memory for a repo, so rollups know where history begins. */
 export function earliestResolutionAt(repo: string): string | null {
   const row = open()
-    .prepare('SELECT MIN(COALESCE(occurred_at, resolved_at)) AS t FROM resolutions WHERE repo=?')
+    .prepare(
+      `SELECT COALESCE(occurred_at, resolved_at) AS t FROM resolutions
+        WHERE repo=? AND ${WHEN} IS NOT NULL ORDER BY ${WHEN} ASC LIMIT 1`,
+    )
     .get(repo) as { t: string | null };
   return row?.t ?? null;
 }

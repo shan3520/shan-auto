@@ -184,7 +184,7 @@ async function doctor() {
     /*
      * A stack named in config that does not exist on disk is not a harmless
      * typo: it is fed to the planner as fact, and the planner will keep writing
-     * work for it forever. Ragforge's phantom `next.js` cost ~6 model calls a
+     * work for it forever. example-api's phantom `next.js` cost ~6 model calls a
      * pass and produced tasks whose only possible check was "does a file with
      * this name exist". Say it plainly, every run, until it is resolved.
      */
