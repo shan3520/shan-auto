@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Read the code, nothing else. A test suite has no business writing to the
+# repository, and a workflow that can is one compromised dependency away from
+# doing so.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # This file is also in the private working copy this repository is
+    # published from. Without the guard, every push there would spend metered
+    # Windows minutes on a suite that runs here anyway, for free.
+    if: github.repository == 'shan3520/shan-auto'
+    # Windows, because that is where this runs. Paths, shell quoting and `.cmd`
+    # shims are part of what the suite checks, and a green run on Linux would
+    # vouch for a machine nobody uses.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          # node:sqlite, which the ledger is built on, arrived in 22.5.
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      # Several tests make real commits in throwaway repositories, and a fresh
+      # runner has no git identity. bash, not the default pwsh: pwsh reports
+      # only the LAST command's exit code, so a failure here would pass silently.
+      - name: Git identity for tests that commit
+        shell: bash
+        run: |
+          git config --global user.name "ci"
+          git config --global user.email "ci@shanauto.invalid"
+          git config --global init.defaultBranch main
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        # Longer limits than a desk: hosted runners are slower, and a test that
+        # times out there has failed the runner, not the code. Hooks get the
+        # same allowance — vitest's default of 10s is what real-git setup would
+        # hit first.
+        run: npx vitest run --testTimeout=60000 --hookTimeout=60000
+        env:
+          # The default temp path on a hosted runner can be the 8.3 short form
+          # (C:\Users\RUNNER~1\...), which makes two spellings of one path
+          # compare unequal. runner.temp is the long form.
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
